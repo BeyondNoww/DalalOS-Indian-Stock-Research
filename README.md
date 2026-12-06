@@ -1,5 +1,7 @@
 # Indian stock market (NSE/BSE) MCP server
 
+[![PyPI dalalos-mcp](https://img.shields.io/pypi/v/dalalos-mcp?label=dalalos-mcp)](https://pypi.org/project/dalalos-mcp/) [![PyPI dalalos](https://img.shields.io/pypi/v/dalalos?label=dalalos)](https://pypi.org/project/dalalos/)
+
 **DalalOS is a hosted Indian stock market (NSE/BSE) MCP server.** It gives Claude, ChatGPT, Cursor, Claude Code, Windsurf and other MCP clients 59 tools for company and market data: quotes, financials and ratios, shareholding and promoter pledge, corporate filings (facts with the source page and verbatim quote), order book and other operating metrics for the companies that disclose and are indexed, screens, FII/DII flows, F&O positioning, IPOs, corporate actions and macro series. Each response carries its source and a freshness date. It returns reported facts and mechanically-computed ratios, never a buy/sell call.
 
 You do not need a brokerage account, a data-terminal subscription or an API key. Add the URL to your client, sign in once with Google or an emailed code, and you are on the free tier.
@@ -7,7 +9,7 @@ You do not need a brokerage account, a data-terminal subscription or an API key.
 - MCP endpoint (streamable HTTP): `https://mcp.dalalos.in/mcp`
 - Website: https://dalalos.in
 - MCP Registry name: `in.dalalos/mcp`
-- PyPI: [`dalalos-mcp`](https://pypi.org/project/dalalos-mcp/) (connection helper and stdio proxy)
+- PyPI: [`dalalos-mcp`](https://pypi.org/project/dalalos-mcp/) (connection helper and stdio proxy) and [`dalalos`](https://pypi.org/project/dalalos/) (Python client for the [REST API](#rest-api))
 - Free to start, no card: https://dalalos.in/pricing
 
 > **Not investment advice.** DalalOS provides market data and mechanically-computed measures from public filings and exchanges. It does not issue recommendations, target prices or trading signals, and it is not a SEBI-registered investment advisor. See [boundaries](#boundaries).
@@ -161,6 +163,395 @@ Only if a client cannot complete OAuth and requires a Bearer header, create an A
 
 A working connection names the DalalOS tools it called and returns source and freshness metadata.
 
+## REST API
+
+The same data is available over plain HTTPS for scripts, notebooks, backends and your own agents. One DalalOS API key works for both REST and MCP; REST and MCP credits are counted separately.
+
+- Base URL: `https://mcp.dalalos.in/v1`
+- Auth header: `Authorization: Bearer <your DalalOS API key>` (keys start with `isk_live_`)
+- Create a key (free tier, no card): https://dalalos.in/dashboard/keys
+- Python client: `pip install dalalos` ([PyPI](https://pypi.org/project/dalalos/), [source](python/))
+- Full reference with every route: https://dalalos.in/docs/rest-api
+
+`{q}` takes an NSE symbol, an ISIN or a BSE code. Some BSE-only companies have an empty `nse_symbol`; use their `isin` or `bse_code`.
+
+### Datasets
+
+| Route | Returns | History |
+| --- | --- | --- |
+| `GET /search?q=` | Securities by name, NSE symbol, BSE code or ISIN | Current listings |
+| `GET /stocks/{q}/quote`, `GET /quotes?symbols=` | Latest end-of-day price, volume, market cap, P/E, P/B, 52-week range (up to 20 symbols per batch) | Latest session |
+| `GET /stocks/{q}/price-history` | OHLCV bars with delivery %, VWAP, 50/200-day averages | `days` up to 1825; at most 750 bars, so a longer daily window comes back weekly |
+| `GET /stocks/{q}/financials` | P&L, balance sheet, cash flow, TTM, margins, growth, segments; each period links its source filing | Quarterly, annual or half-yearly; `from_fy`/`to_fy` span up to 10 years; start date depends on the company (TCS annual from FY22) |
+| `GET /stocks/{q}/financials/versions`, `GET /changes/financials` | Each stored version of a filing; filings stored since a time, across all companies | Changes feed: last 30 days |
+| `GET /screen`, `POST /screen/query`, `GET /ratios` | Companies passing filters (`pe_max=20`, `roe_min=0.15`, `sector=Information Technology`) or a Screener.in-style expression; the metric registry | Latest close; up to 100 rows per page |
+| `GET /stocks/{q}/shareholding`, `GET /stocks/{q}/pledge-trend` | Promoter, FII, DII and public holding by quarter, with the BSE source page; promoter pledge | Up to 40 quarters with a range of up to 10 years |
+| `GET /stocks/{q}/events` | BSE corporate announcements (SEBI Reg-30) with the filing PDF | From 2018-04-04; ranges up to 10 years, cursor-paged |
+| `GET /stocks/{q}/documents` | Results, annual reports, presentations, call transcripts, by type, with `source_url` | Ranges up to 10 years, cursor-paged |
+| `GET /stocks/{q}/corporate-actions`, `GET /stocks/{q}/dividends` | Splits, bonuses, dividends, buybacks with ex-dates and source links | `years` up to 20, or a range up to 10 years |
+| `GET /insider-trades` | SEBI PIT insider buys, sells and pledges, market-wide or for one company | Windows up to 365 days |
+| `GET /stocks/{q}/bulk-block-deals` | NSE and BSE bulk and block deals | `days` up to 1825, cursor-paged (`has_more`, `next_cursor`) |
+| `GET /market-fii-dii-flow` | Daily FII and DII cash-market buy, sell and net (Rs crore) | From 2006-04-04; up to 366 days per call |
+
+Ranged history is also clipped to your plan (Free 3 years, Plus 5, Pro and above 10); `meta.history` in the response says what was served. A ranged call can use more than one credit; `meta.credits_charged` reports it. Credits per plan: https://dalalos.in/pricing.
+
+Every response uses the envelope described under [Response envelope](#response-envelope). Errors carry a `reason_code`: 400 `bad_request`, 401 `unauthorized`, 402 `quota_exceeded`, 403 `surface_not_in_plan`, 404 `not_found`, 409 (for example `snapshot_expired`), 429 `rate_limited` with a `Retry-After` header.
+
+### Examples
+
+All of these were run on 6 Dec 2026. Responses are trimmed.
+
+```bash
+export DALALOS_API_KEY="<your DalalOS API key>"
+pip install dalalos
+```
+
+```python
+from dalalos import Client
+c = Client()  # reads DALALOS_API_KEY
+```
+
+#### Quote (end of day)
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" "https://mcp.dalalos.in/v1/stocks/TCS/quote"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "isin": "INE467B01029",
+    "nse_symbol": "TCS",
+    "price": 2546.0,
+    "change": 46.0,
+    "pct_change": 1.84,
+    "market_cap": 9211650820830.0,
+    "pe": 17.8491
+  },
+  "source": "nse-bhavcopy",
+  "as_of": "2026-12-04",
+  "stale": false,
+  "freshness": {
+    "reason_text": "Closing price for Friday 4 Dec 2026, the latest trading session on file. No later session is on file. This is not a live price."
+  }
+}
+```
+
+```python
+r = c.quote("TCS")
+print(r["data"]["price"], r["as_of"], r["source"])
+# 2546.0 2026-12-04 nse-bhavcopy
+```
+
+#### Financial statements
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" \
+  "https://mcp.dalalos.in/v1/stocks/TCS/financials?period_type=annual&from_fy=2024&to_fy=2026"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "nse_symbol": "TCS",
+    "period_type": "annual",
+    "currency": "INR",
+    "periods": [
+      {
+        "period_end": "2026-03-31",
+        "fiscal_label": "FY26",
+        "filed_at": "2026-04-09T23:40:10+05:30",
+        "source_document_url": "https://www.bseindia.com/XBRLFILES/IFIndasDuplicateUploadDocument/Integrated_Finance_Ind_As_532540_942026234049_IFIndAs.html",
+        "income": { "revenue": 2670210000000.0, "net_income": 494540000000.0, "eps": 136.01 }
+      }
+    ]
+  },
+  "source": "bse-xbrl",
+  "as_of": "2026-03-31",
+  "meta": {
+    "history": { "effective_from": "2023-04-01", "effective_to": "2026-03-31", "earliest_available": "2022-03-31" },
+    "credits_charged": 2
+  }
+}
+```
+
+```python
+r = c.financials("TCS", period_type="annual", from_fy=2024, to_fy=2026)
+for p in r["data"]["periods"]:
+    print(p["fiscal_label"], p["income"]["revenue"], p["income"]["net_income"])
+# FY26 2670210000000.0 494540000000.0
+# FY25 2553240000000.0 487970000000.0
+# FY24 2408930000000.0 460990000000.0
+```
+
+Amounts are in rupees.
+
+#### Shareholding pattern
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" "https://mcp.dalalos.in/v1/stocks/TCS/shareholding?limit=4"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "nse_symbol": "TCS",
+    "periods": [
+      {
+        "period_end": "2026-09-30",
+        "source_url": "https://www.bseindia.com/corporates/shpSecurities?scripcd=532540&qtrid=131.00",
+        "promoter_pct": 71.77,
+        "fii_pct": 9.01,
+        "dii_pct": 13.57,
+        "public_pct": 28.23,
+        "fii_pct_change_pp": -0.05
+      }
+    ]
+  },
+  "source": "bse-shp",
+  "as_of": "2026-09-30"
+}
+```
+
+```python
+for q in c.shareholding("TCS", limit=4)["data"]["periods"]:
+    print(q["period_end"], q["promoter_pct"], q["fii_pct"], q["dii_pct"])
+# 2026-09-30 71.77 9.01 13.57
+# 2026-06-30 71.77 9.06 13.47
+# 2026-03-31 71.77 9.66 13.41
+# 2025-12-31 71.77 10.37 12.87
+```
+
+#### Corporate announcements (filings)
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" "https://mcp.dalalos.in/v1/stocks/RELIANCE/events?days=7"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "nse_symbol": "RELIANCE",
+    "source_name": "BSE",
+    "count": 2,
+    "events": [
+      {
+        "filed_at": "2026-12-01T16:23:50+05:30",
+        "category": "Company Update",
+        "filing_type": "other",
+        "subject": "Reliance Industries Ltd - 500325 - Disclosure Under Regulation 30 Of The Securities And Exchange Board Of India (Listing Obligations And Disclosure Requirements) Regulations, 2015",
+        "attachment_url": "https://www.bseindia.com/xml-data/corpfiling/AttachHis/82bf33a6-11e7-4136-8c94-f66c46967e26.pdf"
+      }
+    ]
+  },
+  "source": "bse-announcements",
+  "meta": { "credits_charged": 1, "next_cursor": null }
+}
+```
+
+```python
+for e in c.events("RELIANCE", days=7)["data"]["events"]:
+    print(e["filed_at"], e["filing_type"], e["attachment_url"])
+# 2026-12-01T16:23:50+05:30 other https://www.bseindia.com/xml-data/corpfiling/AttachHis/82bf33a6-11e7-4136-8c94-f66c46967e26.pdf
+# 2026-11-30T22:51:56+05:30 other https://www.bseindia.com/xml-data/corpfiling/AttachHis/51a3be29-d00d-49b8-bcef-79293eb0f702.pdf
+
+# A date range pages with a cursor; this iterator follows it
+for e in c.iter_events("RELIANCE", from_="2024-01-01", to="2026-11-30"):
+    ...
+```
+
+#### Corporate actions
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" "https://mcp.dalalos.in/v1/stocks/TCS/corporate-actions?years=2"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "nse_symbol": "TCS",
+    "actions": [
+      {
+        "ex_date": "2026-10-14",
+        "event_type": "dividend",
+        "sub_type": "interim",
+        "amount": 12.0,
+        "record_date": "2026-10-14",
+        "source_url": "https://www.bseindia.com/xml-data/corpfiling/AttachHis/a56421f2-14fb-4122-b747-ed7ac3072d7d.pdf"
+      }
+    ]
+  },
+  "source": "bse-corp-actions",
+  "as_of": "2026-12-05"
+}
+```
+
+```python
+for a in c.corporate_actions("TCS", years=2)["data"]["actions"][:3]:
+    print(a["ex_date"], a["event_type"], a["sub_type"], a["amount"])
+# 2026-10-14 dividend interim 12.0
+# 2026-07-15 dividend interim 12.0
+# 2026-05-25 dividend final 31.0
+```
+
+#### Insider trades (SEBI PIT)
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" \
+  "https://mcp.dalalos.in/v1/insider-trades?days=7&min_value_inr=10000000&limit=3"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "from_date": "2026-11-29",
+    "to_date": "2026-12-06",
+    "category": "promoters",
+    "total_matched": 45,
+    "results": [
+      {
+        "nse_symbol": "SWANCORP",
+        "name": "SWAN CORP LIMITED",
+        "person_category": "promoter_group",
+        "side": "buy",
+        "shares": 421000,
+        "value_inr": 100218552.0,
+        "pct_before": 13.27,
+        "pct_after": 13.4,
+        "trade_from": "2026-12-04",
+        "reported_on": "2026-12-05",
+        "source": "bse-formc"
+      }
+    ]
+  },
+  "source": "bse-pit"
+}
+```
+
+```python
+r = c.insider_trades(days=7, min_value_inr=10_000_000, limit=3)
+for t in r["data"]["results"]:
+    print(t["trade_from"], t["name"], t["side"], t["value_inr"])
+# 2026-12-04 SWAN CORP LIMITED buy 100218552.0
+# 2026-12-02 KPI Green Energy Limited buy 3562522500.0
+# 2026-12-02 Switching Technologies Gunther Ltd buy 750484000.0
+```
+
+#### FII/DII flows
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" \
+  "https://mcp.dalalos.in/v1/market-fii-dii-flow?from=2026-11-30&to=2026-12-05"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "segment": "cash",
+    "count": 5,
+    "results": [
+      {
+        "trade_date": "2026-12-04",
+        "fii_buy": 12452.48,
+        "fii_sell": 12908.79,
+        "fii_net": -456.31,
+        "dii_buy": 16147.01,
+        "dii_sell": 15403.82,
+        "dii_net": 743.19,
+        "source": "nse"
+      }
+    ]
+  },
+  "source": "nse",
+  "as_of": "2026-12-04"
+}
+```
+
+```python
+for d in c.fii_dii(from_="2026-11-30", to="2026-12-05")["data"]["results"]:
+    print(d["trade_date"], d["fii_net"], d["dii_net"])
+# 2026-11-30 6305.37 -2305.55
+# 2026-12-01 604.06 -119.36
+# 2026-12-02 1288.4 2268.03
+# 2026-12-03 -1096.08 18.03
+# 2026-12-04 -456.31 743.19
+```
+
+Amounts are in Rs crore.
+
+#### Price history
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" "https://mcp.dalalos.in/v1/stocks/TCS/price-history?days=10"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "nse_symbol": "TCS",
+    "interval": "daily",
+    "count": 7,
+    "bars": [
+      { "date": "2026-12-04", "open": 2520.0, "high": 2562.7, "low": 2519.9, "close": 2546.0, "volume": 3788761, "deliv_pct": 43.05 }
+    ]
+  },
+  "source": "nse-bhavcopy",
+  "as_of": "2026-12-04"
+}
+```
+
+```python
+df = c.price_history("TCS", days=10).to_frame()  # pip install "dalalos[pandas]"
+print(df[["date", "close", "volume"]].tail(3).to_string(index=False))
+#       date  close  volume
+# 2026-12-02 2522.3 3530115
+# 2026-12-03 2500.0 2581082
+# 2026-12-04 2546.0 3788761
+```
+
+#### Screen
+
+```bash
+curl -H "Authorization: Bearer $DALALOS_API_KEY" \
+  "https://mcp.dalalos.in/v1/screen?sector=Information%20Technology&roe_min=0.25&limit=3"
+```
+
+```json
+{
+  "status": "success",
+  "data": {
+    "filters": { "sector": "Information Technology", "roe_min": 0.25 },
+    "match_count": 20,
+    "results": [
+      { "nse_symbol": "TCS", "name": "Tata Consultancy Services Limited", "roe": 0.4579, "pe": 17.8491 }
+    ]
+  },
+  "source": "indian-stock-mcp",
+  "as_of": "2026-12-04"
+}
+```
+
+```python
+r = c.screen(sector="Information Technology", roe_min=0.25, limit=3)
+for row in r["data"]["results"]:
+    print(row["nse_symbol"], row["roe"], row["pe"])
+# TCS 0.4579 17.8491
+# INFY 0.3038 15.475
+# OFSS 0.4741 23.0533
+```
+
+Ratios such as `roe` are fractions (0.25 is 25%).
+
+REST serves end-of-day prices and exchange filings: no live ticks and no order placement. Showing data publicly needs Business+ and covers filings data only; see [display rights](https://dalalos.in/docs/display-rights). Not investment advice.
+
 ## Example prompts
 
 Each prompt names the DalalOS tools your assistant should reach for. You do not need to name them; the assistant picks them from the tool descriptions.
@@ -260,7 +651,7 @@ Tool responses share one envelope: `status`, `data`, `source`, `cached_at`, `sta
 
 ## Pricing
 
-Free to start with a monthly credit allowance, no card and no waitlist. Paid plans (Plus and Pro) add higher limits, and Pro includes REST access. Current allowances and prices: https://dalalos.in/pricing.
+Free to start with a monthly credit allowance, no card and no waitlist. Every plan, including the free one, includes REST API access with its own monthly REST credits; paid plans add higher limits. Current allowances and prices: https://dalalos.in/pricing.
 
 ## Boundaries
 
@@ -272,7 +663,7 @@ Free to start with a monthly credit allowance, no card and no waitlist. Paid pla
 
 ## About this repository
 
-This is the public project, integration and discovery surface for DalalOS. It holds connection documentation, the registry manifest, the sanitized capability list and example prompts. It intentionally does not contain the DalalOS backend: no ingestion code, schemas, deployment details or credentials.
+This is the public project, integration and discovery surface for DalalOS. It holds connection documentation, the registry manifest, the sanitized capability list, example prompts and the source of the `dalalos` Python REST client. It intentionally does not contain the DalalOS backend: no ingestion code, schemas, deployment details or credentials.
 
 | File | Purpose |
 | --- | --- |
@@ -285,6 +676,7 @@ This is the public project, integration and discovery surface for DalalOS. It ho
 | [`docs/DIRECTORY_LISTING.md`](docs/DIRECTORY_LISTING.md) | Canonical copy for MCP directories and catalogs |
 | [`docs/OPENAI_PLUGIN_SUBMISSION.md`](docs/OPENAI_PLUGIN_SUBMISSION.md) | OpenAI Plugin listing and review notes |
 | [`examples/PROMPTS.md`](examples/PROMPTS.md) | Example research prompts and out-of-scope requests |
+| [`python/`](python) | Source of the `dalalos` Python client for the REST API (PyPI: [`dalalos`](https://pypi.org/project/dalalos/)) |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md) | Contribution guardrails and security reporting |
 
 Privacy: https://dalalos.in/privacy. Terms: https://dalalos.in/terms. Questions: https://dalalos.in/contact.
