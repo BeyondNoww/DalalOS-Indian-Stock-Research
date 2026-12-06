@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dalalos"
+version = "0.1.0"
+description = "Python client for DalalOS: NSE/BSE company financials, shareholding, filings, corporate actions, insider trades, FII/DII flows and end-of-day prices"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "DalalOS" }]
+keywords = ["nse", "bse", "indian stock market", "fundamentals", "financial statements", "shareholding", "api"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Typing :: Typed",
+]
+dependencies = ["requests>=2.25"]
+
+[project.optional-dependencies]
+pandas = ["pandas>=1.3"]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://dalalos.in"
+Documentation = "https://dalalos.in/docs/python-quickstart"
+Repository = "https://github.com/BeyondNoww/DalalOS-Indian-Stock-Research"
+Pricing = "https://dalalos.in/pricing"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dalalos"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/dalalos", "tests", "README.md", "LICENSE", "TESTING.md", "pyproject.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls the real API; needs DALALOS_API_KEY"]
