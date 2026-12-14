@@ -7,7 +7,8 @@
 You do not need a brokerage account, a data-terminal subscription or an API key. Add the URL to your client, sign in once with Google or an emailed code, and you are on the free tier.
 
 - MCP endpoint (streamable HTTP): `https://mcp.dalalos.in/mcp`
-- Website: https://dalalos.in
+- [Connect your MCP client](https://dalalos.in/connect?utm_source=github&utm_medium=referral&utm_campaign=mcp_directory) with OAuth, or use a DalalOS bearer key if your client requires one.
+- [Use the Indian stock market REST API](https://dalalos.in/docs/rest-api?utm_source=github&utm_medium=referral&utm_campaign=mcp_directory) from your own code.
 - MCP Registry name: `in.dalalos/mcp`
 - PyPI: [`dalalos-mcp`](https://pypi.org/project/dalalos-mcp/) (connection helper and stdio proxy) and [`dalalos`](https://pypi.org/project/dalalos/) (Python client for the [REST API](#rest-api))
 - Free to start, no card: https://dalalos.in/pricing

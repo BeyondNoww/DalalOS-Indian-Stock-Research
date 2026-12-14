@@ -15,6 +15,19 @@ Use this page when adding or updating DalalOS in an MCP directory, AI-tool catal
 - **Tool reference:** https://dalalos.in/tools
 - **Data sources & freshness:** https://dalalos.in/docs/data-sources-and-freshness
 
+## Directory links
+
+Use the matching link for the website or setup field. Keep the hosted MCP endpoint unchanged.
+
+| Directory | Setup link |
+| --- | --- |
+| github | https://dalalos.in/connect?utm_source=github&utm_medium=referral&utm_campaign=mcp_directory |
+| mcp_registry | https://dalalos.in/connect?utm_source=mcp_registry&utm_medium=referral&utm_campaign=mcp_directory |
+| glama | https://dalalos.in/connect?utm_source=glama&utm_medium=referral&utm_campaign=mcp_directory |
+| mcp_so | https://dalalos.in/connect?utm_source=mcp_so&utm_medium=referral&utm_campaign=mcp_directory |
+
+List authentication as OAuth. Clients that require a bearer token can use a DalalOS API key.
+
 ## One-line description
 
 > Hosted MCP server for filing-grounded Indian NSE/BSE stock research: sourced facts and mechanically-computed ratios, with source and freshness on every response.
